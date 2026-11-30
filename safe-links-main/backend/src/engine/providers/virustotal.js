@@ -28,7 +28,7 @@ export async function checkVirusTotal(urlToScan) {
       return {
         provider: 'VirusTotal',
         success: true,
-        isMalicious: false,
+        signal: null,
         details: { message: 'URL não encontrada previamente no VirusTotal.' }
       };
     }
@@ -42,17 +42,24 @@ export async function checkVirusTotal(urlToScan) {
 
     const maliciousCount = stats.malicious || 0;
     const suspiciousCount = stats.suspicious || 0;
+    const totalDetections = maliciousCount + suspiciousCount;
+
+    if (totalDetections > 0) {
+      return {
+        provider: 'VirusTotal',
+        success: true,
+        signal: {
+          code: 'VIRUSTOTAL_DETECTION',
+          weight: maliciousCount > 0 ? 70 : 40,
+          message: `Detectado como suspeito ou malicioso por ${totalDetections} mecanismos no VirusTotal`
+        }
+      };
+    }
 
     return {
       provider: 'VirusTotal',
       success: true,
-      isMalicious: maliciousCount > 0 || suspiciousCount > 0,
-      details: {
-        malicious: maliciousCount,
-        suspicious: suspiciousCount,
-        harmless: stats.harmless,
-        undetected: stats.undetected
-      }
+      signal: null
     };
   } catch (error) {
     return {
@@ -61,15 +68,4 @@ export async function checkVirusTotal(urlToScan) {
       error: error.message
     };
   }
-}
-import { checkVirusTotal } from './providers/virustotal.js';
-// importações das heurísticas locais...
-
-export async function runEngine(url) {
-  // 1. Roda as heurísticas locais (HTTPS, IP, etc.)
-  // 2. Consulta o VirusTotal
-  const vtResult = await checkVirusTotal(url);
-
-  // 3. Soma os pontos e define o nível de risco (Baixo, Moderado, Alto)
-  // ...
 }

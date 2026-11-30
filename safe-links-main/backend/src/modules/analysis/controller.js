@@ -1,4 +1,4 @@
-import * as analysisRepository from './analysis.repository.js';
+import * as analysisRepository from './repository.js';
 
 export async function listAnalyses(req, res, next) {
   try {
