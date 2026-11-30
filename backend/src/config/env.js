@@ -18,6 +18,15 @@ const schema = z.object({
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, 'precisa começar com postgresql://'),
+
+  // Validade do cache de análises (em horas)
+  CACHE_TTL_HOURS: z.coerce.number().positive().default(24),
+
+  // Opcional: sem chave, o provider do VirusTotal responde 'skipped'
+  VIRUSTOTAL_API_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
 });
 
 const parsed = schema.safeParse(process.env);
