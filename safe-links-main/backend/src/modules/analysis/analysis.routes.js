@@ -1,11 +1,9 @@
 import { Router } from 'express';
-import * as analysisController from './analysis.controller.js';
+import * as analysisController from './controller.js';
 
 const router = Router();
 
-// Rota de listagem com histórico paginado
+router.post('/analyses', analysisController.createAnalysis);
 router.get('/analyses', analysisController.listAnalyses);
-
-// Outras rotas (ex: POST /analyses, GET /analyses/:id) virão aqui...
 
 export default router;
