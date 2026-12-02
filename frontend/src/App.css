@@ -191,6 +191,11 @@
   background: #194d3d;
 }
 
+.url-entry button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .form-help {
   min-height: 16px;
   margin: 8px 0 0;

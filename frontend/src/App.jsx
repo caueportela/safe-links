@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { analyzeUrl } from './services/api'
 import './App.css'
 
 const features = [
@@ -64,8 +65,10 @@ function App() {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const [preparedUrl, setPreparedUrl] = useState('')
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const value = url.trim()
     const lowerValue = value.toLowerCase()
@@ -75,6 +78,7 @@ function App() {
 
     setError('')
     setPreparedUrl('')
+    setResult(null)
 
     if (!value) {
       setError('Informe um endereço para continuar.')
@@ -86,12 +90,24 @@ function App() {
       return
     }
 
+    let parsedUrl
     try {
-      const parsedUrl = new URL(hasWebProtocol ? value : 'https://' + value)
+      parsedUrl = new URL(hasWebProtocol ? value : 'https://' + value)
       if (!parsedUrl.hostname) throw new Error('Endereço inválido')
-      setPreparedUrl(parsedUrl.href)
     } catch {
       setError('Esse endereço não parece válido. Confira e tente novamente.')
+      return
+    }
+
+    setLoading(true)
+    try {
+      const analysis = await analyzeUrl(parsedUrl.href)
+      setPreparedUrl(parsedUrl.href)
+      setResult(analysis)
+    } catch (requestError) {
+      setError(requestError.message || 'Não foi possível consultar a API.')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -99,6 +115,7 @@ function App() {
     setUrl(event.target.value)
     setError('')
     setPreparedUrl('')
+    setResult(null)
   }
 
   return (
@@ -148,7 +165,9 @@ function App() {
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? 'url-error' : 'url-help'}
                 />
-                <button type="submit">Preparar consulta</button>
+                <button type="submit" disabled={loading}>
+                  {loading ? 'Consultando…' : 'Preparar consulta'}
+                </button>
               </div>
               {error ? (
                 <p className="form-help form-error" id="url-error" role="alert">
@@ -170,33 +189,35 @@ function App() {
           <div className="report-panel" aria-live="polite">
             <div className="report-heading">
               <h2>Relatório</h2>
-              <span className={preparedUrl ? 'report-status ready' : 'report-status'}>
+              <span className={result ? 'report-status ready' : 'report-status'}>
                 <span className="status-dot" />
-                {preparedUrl ? 'URL preparada' : 'Sem consulta'}
+                {loading ? 'Consultando' : result ? 'Concluída' : 'Sem consulta'}
               </span>
             </div>
 
             <dl className="report-data">
               <div>
                 <dt>Índice de risco</dt>
-                <dd className="score">— <span>/ 100</span></dd>
+                <dd className="score">{result ? result.score : '—'} <span>/ 100</span></dd>
               </div>
               <div>
                 <dt>Classificação</dt>
-                <dd>Ainda sem resultado</dd>
+                <dd>{result ? result.riskLevel : 'Ainda sem resultado'}</dd>
               </div>
               <div>
                 <dt>Endereço</dt>
                 <dd className="address-value" title={preparedUrl || undefined}>
-                  {preparedUrl || 'Aguardando um link'}
+                  {result?.url || preparedUrl || 'Aguardando um link'}
                 </dd>
               </div>
             </dl>
 
             <p className="report-note">
-              {preparedUrl
-                ? 'O endereço está pronto, mas ainda não foi consultado. Nenhum índice foi gerado.'
-                : 'Nenhuma análise foi feita. Esta página ainda não consulta bases externas.'}
+              {loading
+                ? 'Aguardando a resposta da API.'
+                : result
+                  ? 'Resultado recebido da API.'
+                  : 'Nenhuma análise foi feita. Esta página ainda não consulta bases externas.'}
             </p>
           </div>
         </section>
