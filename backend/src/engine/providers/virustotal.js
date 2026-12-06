@@ -1,4 +1,4 @@
-export async function checkVirusTotal(urlToScan) {
+async function checkVirusTotal(urlToScan) {
   const apiKey = process.env.VIRUSTOTAL_API_KEY;
 
   if (!apiKey) {
@@ -21,7 +21,8 @@ export async function checkVirusTotal(urlToScan) {
       method: 'GET',
       headers: {
         'x-apikey': apiKey
-      }
+      },
+      signal: AbortSignal.timeout(8000),
     });
 
     if (response.status === 404) {
@@ -69,3 +70,5 @@ export async function checkVirusTotal(urlToScan) {
     };
   }
 }
+
+module.exports = { checkVirusTotal };

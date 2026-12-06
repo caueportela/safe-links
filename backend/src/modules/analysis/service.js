@@ -1,16 +1,16 @@
-import { prisma } from '../../db/prisma.js';
-import { runEngine } from '../../engine/index.js';
+const prisma = require('../../db/prisma');
+const config = require('../../config/env');
+const { runEngine } = require('../../engine');
 
-export async function analyzeAndSave(urlString) {
-  // 1. Define o limite de 24 horas atrás para verificar o cache
-  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+async function analyzeAndSave(urlString) {
+  const cacheTtlMs = config.CACHE_TTL_HOURS * 60 * 60 * 1000;
+  const cacheThreshold = new Date(Date.now() - cacheTtlMs);
 
-  // 2. Busca no banco se já existe uma análise recente para essa mesma URL
   const cached = await prisma.analysis.findFirst({
     where: {
       url: urlString,
       createdAt: {
-        gte: twentyFourHoursAgo,
+        gte: cacheThreshold,
       },
     },
     orderBy: {
@@ -18,7 +18,6 @@ export async function analyzeAndSave(urlString) {
     },
   });
 
-  // Se encontrou no cache, retorna os dados mapeando 'indicators' para 'signals'
   if (cached) {
     return {
       url: cached.url,
@@ -30,16 +29,14 @@ export async function analyzeAndSave(urlString) {
     };
   }
 
-  // 3. Se não está no cache, roda o motor (heurísticas locais + VirusTotal)
   const engineResult = await runEngine(urlString);
 
-  // 4. Salva no banco usando os campos exatos do seu Prisma Schema
   const saved = await prisma.analysis.create({
     data: {
       url: engineResult.url,
       score: engineResult.score,
       riskLevel: engineResult.riskLevel,
-      indicators: engineResult.signals, // Salva no campo Json 'indicators'
+      indicators: engineResult.signals,
     },
   });
 
@@ -52,3 +49,5 @@ export async function analyzeAndSave(urlString) {
     cached: false
   };
 }
+
+module.exports = { analyzeAndSave };

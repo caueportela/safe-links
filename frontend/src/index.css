@@ -1,24 +1,58 @@
 :root {
-  font-family: Arial, Helvetica, sans-serif;
-  color: #1f2926;
-  background: #f5f6f3;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #202b25;
+  background: #f5f7f6;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
 
-  --page: #f5f6f3;
-  --paper: #fff;
-  --paper-muted: #f0f2ef;
-  --ink: #1f2926;
-  --muted: #596660;
-  --faint: #7b8781;
-  --line: #d8ded9;
-  --line-dark: #c5cec8;
-  --green: #23634f;
-  --green-soft: #e6f0eb;
-  --amber: #9b6a22;
-  --red: #a3433e;
+  --page: #f5f7f6;
+  --paper: #ffffff;
+  --paper-subtle: #f1f5f2;
+  --ink: #202b25;
+  --muted: #627068;
+  --faint: #87938c;
+  --line: #e1e8e3;
+  --line-strong: #cfdad3;
+  --accent: #26734f;
+  --accent-hover: #1e6041;
+  --accent-soft: #e8f3eb;
+  --accent-ink: #ffffff;
+  --red: #ae443d;
+  --risk-low: #26734f;
+  --risk-low-bg: #e8f3eb;
+  --risk-medium: #9b681b;
+  --risk-medium-bg: #f7f0e1;
+  --risk-high: #ae443d;
+  --risk-high-bg: #f8e9e7;
+}
+
+:root[data-theme='dark'] {
+  color: #e8f0eb;
+  background: #111815;
+  color-scheme: dark;
+
+  --page: #111815;
+  --paper: #19221e;
+  --paper-subtle: #202b25;
+  --ink: #e8f0eb;
+  --muted: #b0bdb5;
+  --faint: #89978f;
+  --line: #2b3931;
+  --line-strong: #3b4b41;
+  --accent: #80d4a6;
+  --accent-hover: #9ae1b8;
+  --accent-soft: #213b2c;
+  --accent-ink: #14241a;
+  --red: #f08a82;
+  --risk-low: #8bd8a9;
+  --risk-low-bg: #203a2b;
+  --risk-medium: #e5bd70;
+  --risk-medium-bg: #3b3020;
+  --risk-high: #f08a82;
+  --risk-high-bg: #3d2725;
 }
 
 * {
@@ -27,14 +61,16 @@
 
 html {
   min-width: 320px;
-  scroll-behavior: smooth;
-  scroll-padding-top: 84px;
+  min-height: 100%;
 }
 
 body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  color: var(--ink);
+  background: var(--page);
+  transition: color 180ms ease, background-color 180ms ease;
 }
 
 button,
@@ -53,11 +89,11 @@ a {
 }
 
 ::selection {
-  color: #fff;
-  background: var(--green);
+  color: var(--accent-ink);
+  background: var(--accent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

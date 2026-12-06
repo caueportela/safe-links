@@ -1,6 +1,6 @@
-import { prisma } from '../../db/prisma.js';
+const prisma = require('../../db/prisma');
 
-export async function getAnalysesPaginated(page = 1, limit = 10) {
+async function getAnalysesPaginated(page = 1, limit = 10) {
   const skip = (page - 1) * limit;
 
   const [rows, total] = await Promise.all([
@@ -28,3 +28,5 @@ export async function getAnalysesPaginated(page = 1, limit = 10) {
     totalPages: Math.ceil(total / limit)
   };
 }
+
+module.exports = { getAnalysesPaginated };

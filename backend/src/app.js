@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const { rateLimit } = require('express-rate-limit');
 const config = require('./config/env');
+const analysisRoutes = require('./modules/analysis/analysis.routes');
 
 const app = express();
 
@@ -36,6 +37,8 @@ app.use(
 
 
 app.use(express.json({ limit: '10kb' }));
+
+app.use('/api', analysisRoutes);
 
 
 app.use((req, res) => {

@@ -1,45 +1,65 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { analyzeUrl } from './services/api'
 import './App.css'
 
-const features = [
-  {
-    name: 'Validação e estrutura da URL',
-    detail: 'Protocolo, IP, subdomínios, caracteres incomuns e redirecionamentos.',
-    source: 'Análise local',
-    status: 'Em desenvolvimento',
-  },
-  {
-    name: 'Idade do domínio',
-    detail: 'Data de criação e informações de registro disponíveis.',
-    source: 'RDAP',
-    status: 'Planejado',
-  },
-  {
-    name: 'Reputação do endereço',
-    detail: 'Registros conhecidos de phishing e malware.',
-    source: 'URLhaus · Google Web Risk · VirusTotal',
-    status: 'Planejado',
-  },
-  {
-    name: 'Reputação da empresa',
-    detail: 'Reclamações públicas associadas à empresa.',
-    source: 'Reclame Aqui · RA Data Hub',
-    status: 'Depende de autorização',
-  },
-  {
-    name: 'Índice e orientações',
-    detail: 'Pontuação de 0 a 100, motivos e recomendações de segurança.',
-    source: 'SafeLink',
-    status: 'Planejado',
-  },
-]
+const HISTORY_KEY = 'safelink-history'
+const MAX_HISTORY = 8
 
-const riskLevels = [
-  { range: '0–30', label: 'Baixo', color: 'low' },
-  { range: '31–60', label: 'Moderado', color: 'medium' },
-  { range: '61–100', label: 'Alto', color: 'high' },
-]
+const riskLabels = {
+  LOW: 'Baixo risco',
+  MEDIUM: 'Risco moderado',
+  HIGH: 'Alto risco',
+}
+
+function getRiskTone(riskLevel) {
+  const key = String(riskLevel || '').toUpperCase()
+  return ['LOW', 'MEDIUM', 'HIGH'].includes(key) ? key.toLowerCase() : 'unknown'
+}
+
+function getRiskLabel(riskLevel) {
+  const key = String(riskLevel || '').toUpperCase()
+  return riskLabels[key] || 'Sem classificação'
+}
+
+function readHistory() {
+  if (typeof window === 'undefined') return []
+
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]')
+    if (!Array.isArray(saved)) return []
+
+    return saved
+      .filter((item) => item && typeof item.url === 'string' && Number.isFinite(item.score))
+      .slice(0, MAX_HISTORY)
+  } catch {
+    return []
+  }
+}
+
+function readTheme() {
+  if (typeof window === 'undefined') return 'light'
+
+  try {
+    const saved = window.localStorage.getItem('safelink-theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    // Usa a preferência do sistema se o armazenamento local estiver indisponível.
+  }
+
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function formatDate(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
 
 function ShieldIcon() {
   return (
@@ -61,27 +81,53 @@ function ShieldIcon() {
   )
 }
 
+function ThemeIcon({ theme }) {
+  return theme === 'dark' ? (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m16.2-6.7-1.4 1.4M6.7 17.3l-1.4 1.4m13.4 0-1.4-1.4M6.7 6.7 5.3 5.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+      <path d="M20.2 15.2A8.5 8.5 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 function App() {
+  const [theme, setTheme] = useState(readTheme)
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
-  const [preparedUrl, setPreparedUrl] = useState('')
   const [result, setResult] = useState(null)
+  const [history, setHistory] = useState(readHistory)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]')
+    themeMeta?.setAttribute('content', theme === 'dark' ? '#111815' : '#f5f7f6')
+
+    try {
+      window.localStorage.setItem('safelink-theme', theme)
+    } catch {
+      // O tema continua funcionando nesta sessão mesmo sem armazenamento local.
+    }
+  }, [theme])
 
   async function handleSubmit(event) {
     event.preventDefault()
     const value = url.trim()
     const lowerValue = value.toLowerCase()
-    const hasWebProtocol =
-      lowerValue.startsWith('http://') || lowerValue.startsWith('https://')
+    const hasWebProtocol = lowerValue.startsWith('http://') || lowerValue.startsWith('https://')
     const hasOtherProtocol = value.includes('://') && !hasWebProtocol
 
     setError('')
-    setPreparedUrl('')
     setResult(null)
 
     if (!value) {
-      setError('Informe um endereço para continuar.')
+      setError('Informe um link para continuar.')
       return
     }
 
@@ -102,8 +148,26 @@ function App() {
     setLoading(true)
     try {
       const analysis = await analyzeUrl(parsedUrl.href)
-      setPreparedUrl(parsedUrl.href)
-      setResult(analysis)
+      const nextResult = { ...analysis, url: analysis.url || parsedUrl.href }
+      const historyItem = {
+        url: nextResult.url,
+        score: Number(nextResult.score),
+        riskLevel: nextResult.riskLevel,
+        checkedAt: new Date().toISOString(),
+      }
+
+      setResult(nextResult)
+      const nextHistory = [
+        historyItem,
+        ...history.filter((item) => item.url !== historyItem.url),
+      ].slice(0, MAX_HISTORY)
+      setHistory(nextHistory)
+
+      try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory))
+      } catch {
+        // A análise continua disponível mesmo se o navegador bloquear o armazenamento.
+      }
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível consultar a API.')
     } finally {
@@ -114,188 +178,161 @@ function App() {
   function handleUrlChange(event) {
     setUrl(event.target.value)
     setError('')
-    setPreparedUrl('')
     setResult(null)
   }
 
+  function clearHistory() {
+    setHistory([])
+    try {
+      window.localStorage.removeItem(HISTORY_KEY)
+    } catch {
+      // A lista é limpa na tela mesmo se o armazenamento local estiver indisponível.
+    }
+  }
+
   return (
-    <div className="app-shell" id="inicio">
+    <div className="app-shell" data-theme={theme}>
       <header className="site-header">
         <div className="container header-content">
           <a className="brand" href="#inicio" aria-label="SafeLink, início">
             <span className="brand-mark"><ShieldIcon /></span>
             <span>SafeLink</span>
           </a>
-
-          <nav aria-label="Navegação principal">
-            <a href="#criterios">Critérios</a>
-            <a href="#indice">Índice de risco</a>
-            <a href="#historico">Histórico</a>
-          </nav>
+          <button
+            className="theme-toggle"
+            type="button"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+          >
+            <ThemeIcon theme={theme} />
+            <span>{theme === 'dark' ? 'Claro' : 'Noturno'}</span>
+          </button>
         </div>
       </header>
 
-      <main className="container">
+      <main className="container main-content" id="inicio">
         <section className="page-intro">
-          <p className="kicker">Ferramenta de análise de URLs</p>
-          <h1>Verifique um link antes de abrir.</h1>
-          <p className="intro-copy">
-            O SafeLink reúne sinais que podem indicar phishing, malware ou fraude
-            e explica o resultado em uma escala de risco.
-          </p>
+          <h1>Verificação de links</h1>
+          <p>Confira os sinais encontrados em um endereço antes de acessá-lo.</p>
         </section>
 
-        <section className="workspace" id="verificador" aria-label="Verificador de links">
-          <div className="checker-panel">
-            <h2>Novo endereço</h2>
-            <p className="panel-copy">Cole o link completo que você recebeu.</p>
-
-            <form onSubmit={handleSubmit} noValidate>
-              <label htmlFor="url-input">URL</label>
-              <div className="url-entry">
-                <input
-                  id="url-input"
-                  type="text"
-                  inputMode="url"
-                  autoComplete="url"
-                  spellCheck="false"
-                  placeholder="https://exemplo.com/pagina"
-                  value={url}
-                  onChange={handleUrlChange}
-                  aria-invalid={Boolean(error)}
-                  aria-describedby={error ? 'url-error' : 'url-help'}
-                />
-                <button type="submit" disabled={loading}>
-                  {loading ? 'Consultando…' : 'Preparar consulta'}
-                </button>
-              </div>
-              {error ? (
-                <p className="form-help form-error" id="url-error" role="alert">
-                  {error}
-                </p>
-              ) : (
-                <p className="form-help" id="url-help">
-                  Pode informar o endereço com ou sem https://
-                </p>
-              )}
-            </form>
-
-            <p className="prototype-note">
-              A versão atual valida o formato do link. A consulta às fontes de
-              segurança ainda será conectada.
-            </p>
-          </div>
-
-          <div className="report-panel" aria-live="polite">
-            <div className="report-heading">
-              <h2>Relatório</h2>
-              <span className={result ? 'report-status ready' : 'report-status'}>
-                <span className="status-dot" />
-                {loading ? 'Consultando' : result ? 'Concluída' : 'Sem consulta'}
-              </span>
+        <section className="checker-card" aria-label="Verificar um link">
+          <form onSubmit={handleSubmit} noValidate>
+            <label htmlFor="url-input">Link para verificar</label>
+            <div className="url-entry">
+              <input
+                id="url-input"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                spellCheck="false"
+                placeholder="https://exemplo.com"
+                value={url}
+                onChange={handleUrlChange}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'url-error' : 'url-help'}
+              />
+              <button type="submit" disabled={loading}>
+                {loading ? 'Verificando…' : 'Verificar link'}
+              </button>
             </div>
-
-            <dl className="report-data">
-              <div>
-                <dt>Índice de risco</dt>
-                <dd className="score">{result ? result.score : '—'} <span>/ 100</span></dd>
-              </div>
-              <div>
-                <dt>Classificação</dt>
-                <dd>{result ? result.riskLevel : 'Ainda sem resultado'}</dd>
-              </div>
-              <div>
-                <dt>Endereço</dt>
-                <dd className="address-value" title={preparedUrl || undefined}>
-                  {result?.url || preparedUrl || 'Aguardando um link'}
-                </dd>
-              </div>
-            </dl>
-
-            <p className="report-note">
-              {loading
-                ? 'Aguardando a resposta da API.'
-                : result
-                  ? 'Resultado recebido da API.'
-                  : 'Nenhuma análise foi feita. Esta página ainda não consulta bases externas.'}
-            </p>
-          </div>
+            {error ? (
+              <p className="form-error" id="url-error" role="alert">{error}</p>
+            ) : (
+              <p className="form-help" id="url-help">Aceita endereços com ou sem https://</p>
+            )}
+          </form>
         </section>
 
-        <section className="criteria-section" id="criterios">
-          <div className="section-heading">
-            <div>
-              <p className="kicker">O que o projeto prevê</p>
-              <h2>Critérios de análise</h2>
-            </div>
-            <p>
-              Cada sinal contribui para explicar a classificação. A ausência de
-              alertas em uma fonte não garante que o link seja seguro.
-            </p>
-          </div>
-
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Verificação</th>
-                  <th scope="col">O que observa</th>
-                  <th scope="col">Fonte</th>
-                  <th scope="col">Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {features.map((feature) => (
-                  <tr key={feature.name}>
-                    <th scope="row">{feature.name}</th>
-                    <td>{feature.detail}</td>
-                    <td>{feature.source}</td>
-                    <td>
-                      <span className={feature.status === 'Em desenvolvimento' ? 'feature-state current' : 'feature-state'}>
-                        {feature.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="lower-grid">
-          <div className="lower-section" id="indice">
-            <p className="kicker">Leitura do resultado</p>
-            <h2>Índice de risco</h2>
-            <p className="lower-copy">
-              O índice indicará quantos sinais de atenção foram encontrados.
-              Ele não representa uma probabilidade comprovada de fraude.
-            </p>
-            <div className="risk-scale">
-              {riskLevels.map((level) => (
-                <div className="risk-level" key={level.label}>
-                  <span className={'risk-swatch ' + level.color} />
-                  <span>{level.range}</span>
-                  <strong>{level.label}</strong>
+        {(loading || result) && (
+          <section className="result-card" aria-live="polite" aria-busy={loading}>
+            {loading ? (
+              <div className="loading-state">
+                <span className="spinner" aria-hidden="true" />
+                <span>Analisando o endereço…</span>
+              </div>
+            ) : (
+              <>
+                <div className="result-main">
+                  <div>
+                    <p className="result-kicker">Resultado</p>
+                    <span className={'risk-label risk-' + getRiskTone(result.riskLevel)}>
+                      {getRiskLabel(result.riskLevel)}
+                    </span>
+                  </div>
+                  <p className="score-value">
+                    {result.score}<span>/100</span>
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className="result-address">
+                  <span>Endereço analisado</span>
+                  <p title={result.url}>{result.url}</p>
+                </div>
+                {Array.isArray(result.signals) && result.signals.length > 0 && (
+                  <details className="signal-details">
+                    <summary>
+                      Ver {result.signals.length} sinal{result.signals.length === 1 ? '' : 'is'} identificado{result.signals.length === 1 ? '' : 's'}
+                    </summary>
+                    <ul>
+                      {result.signals.map((signal, index) => (
+                        <li key={signal.code || signal.message || index}>
+                          {signal.message || signal.code}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )}
+          </section>
+        )}
 
-          <div className="lower-section history-section" id="historico">
-            <p className="kicker">Consultas anteriores</p>
-            <h2>Histórico</h2>
-            <div className="empty-history">
-              <span>—</span>
-              <p>As verificações realizadas aparecerão aqui.</p>
+        {history.length > 0 && (
+          <section className="history-section" aria-label="Histórico recente">
+            <div className="history-heading">
+              <div>
+                <h2>Histórico recente</h2>
+                <p>Salvo neste navegador</p>
+              </div>
+              <button className="clear-history" type="button" onClick={clearHistory}>
+                Limpar
+              </button>
             </div>
-          </div>
-        </section>
+            <ul className="history-list">
+              {history.map((item) => (
+                <li className="history-item" key={item.url}>
+                  <div className="history-copy">
+                    <p className="history-url" title={item.url}>{item.url}</p>
+                    <time dateTime={item.checkedAt}>{formatDate(item.checkedAt)}</time>
+                  </div>
+                  <span className={'history-result risk-' + getRiskTone(item.riskLevel)}>
+                    {item.score} · {getRiskLabel(item.riskLevel)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
 
       <footer className="site-footer">
         <div className="container footer-content">
-          <span>SafeLink</span>
-          <p>Projeto Integrador VI-B · Análise e Desenvolvimento de Sistemas · 2026</p>
+          <div className="footer-columns">
+            <section className="footer-about" aria-labelledby="footer-about-title">
+              <h2 id="footer-about-title">SafeLink</h2>
+              <p>Projeto acadêmico dedicado à análise de sinais técnicos presentes em endereços web.</p>
+            </section>
+            <section className="footer-note" aria-labelledby="footer-note-title">
+              <h2 id="footer-note-title">Limites da análise</h2>
+              <p>A pontuação reúne os sinais identificados nesta consulta. A ausência de alertas não confirma que um endereço seja seguro.</p>
+            </section>
+          </div>
+          <div className="footer-bottom">
+            <p>Projeto Integrador VI-B · Análise e Desenvolvimento de Sistemas · 2026</p>
+            <a href="#inicio">Voltar ao início <span aria-hidden="true">↑</span></a>
+          </div>
         </div>
       </footer>
     </div>
